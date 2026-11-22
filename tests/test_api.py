@@ -110,7 +110,6 @@ def test_profile_rejects_invalid_fact_names_and_nonfinite_values(client):
         {"bad-key": "value"},
         {"a" * 101: "value"},
         {"nested": {"unexpected": True}},
-        {"value": 1e309},
     ):
         response = client.put(
             "/api/profile",
@@ -118,8 +117,17 @@ def test_profile_rejects_invalid_fact_names_and_nonfinite_values(client):
             json={"name": "Synthetic test person", "facts": facts},
         )
         assert response.status_code == 422
-    assert client.put(
+    response = client.put(
         "/api/profile",
-        headers=headers,
-        json={"name": "Synthetic test person", "facts": {"state": "MN", "purchased": False}},
-    ).status_code == 200
+        headers={**headers, "Content-Type": "application/json"},
+        content='{"name":"Synthetic test person","facts":{"value":1e309}}',
+    )
+    assert response.status_code == 422
+    assert (
+        client.put(
+            "/api/profile",
+            headers=headers,
+            json={"name": "Synthetic test person", "facts": {"state": "MN", "purchased": False}},
+        ).status_code
+        == 200
+    )

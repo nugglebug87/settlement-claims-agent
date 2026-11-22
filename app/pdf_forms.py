@@ -6,6 +6,7 @@ import io
 import threading
 
 import pypdfium2 as pdfium
+from pypdfium2.raw import FPDF_FORMFILLINFO
 from fastapi import HTTPException
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -117,32 +118,42 @@ def inspect_pdf(encoded):
                         "height": float(rect[3] - rect[1]),
                     }
                 )
+    result["pages"] = render_pdf_pages(data, include_text=True)
+    return result
+
+
+def render_pdf_pages(data, *, include_text=False):
+    pages = []
     with _render_lock, pdfium.PdfDocument(data) as doc:
-        for index, page in enumerate(reader.pages):
+        doc.init_forms(FPDF_FORMFILLINFO(version=2, xfa_disabled=True))
+        for index in range(len(doc)):
             rendered_page = doc[index]
-            text_page = rendered_page.get_textpage()
-            try:
-                text = text_page.get_text_bounded()[:30000]
-            finally:
-                text_page.close()
-            bitmap = rendered_page.render(scale=min(1.25, 1000 / float(page.mediabox.width)))
+            width, height = rendered_page.get_size()
+            text = ""
+            if include_text:
+                text_page = rendered_page.get_textpage()
+                try:
+                    text = text_page.get_text_bounded()[:30000]
+                finally:
+                    text_page.close()
+            bitmap = rendered_page.render(scale=min(1.25, 1000 / width, 1400 / height))
             try:
                 output = io.BytesIO()
                 bitmap.to_pil().save(output, format="PNG")
             finally:
                 bitmap.close()
                 rendered_page.close()
-            result["pages"].append(
+            pages.append(
                 {
                     "page": index + 1,
-                    "width": float(page.mediabox.width),
-                    "height": float(page.mediabox.height),
+                    "width": width,
+                    "height": height,
                     "text": text,
                     "text_status": "extracted" if text.strip() else "no_text_layer",
                     "image": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode(),
                 }
             )
-    return result
+    return pages
 
 
 def answer_text(value, label):
