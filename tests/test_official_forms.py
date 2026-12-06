@@ -129,3 +129,18 @@ def test_bounds_failed_documents_requests_and_skips_unconfigured_links(monkeypat
     monkeypatch.setattr(official_forms, "fetch_document", fetch)
     assert official_forms.find_form_candidates(NOTICE_URL) == []
     assert calls == [NOTICE_URL, "https://notice.example/docs1", "https://notice.example/docs2"]
+
+
+def test_discovers_and_retrieves_pdf_from_document_handler(monkeypatch):
+    path = "/home/8779/DocumentHandler?docPath=%2FDocuments%2FPaper_Claim_Form.pdf"
+    form_url = "https://notice.example" + path
+    documents = {
+        NOTICE_URL: (f'<a href="{path}">Paper Claim Form</a>'.encode(), "text/html"),
+        form_url: (PDF, "application/pdf"),
+    }
+    monkeypatch.setattr(official_forms, "fetch_document", lambda url, *_: documents[url])
+
+    assert official_forms.find_form_candidates(NOTICE_URL) == [
+        {"title": "Paper Claim Form", "url": form_url, "kind": "pdf"}
+    ]
+    assert official_forms.retrieve_form_pdf(NOTICE_URL, form_url)["sha256"] == hashlib.sha256(PDF).hexdigest()

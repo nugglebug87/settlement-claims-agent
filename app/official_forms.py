@@ -6,7 +6,7 @@ import http.client
 import re
 import socket
 import ssl
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -71,6 +71,17 @@ def _links(html, page_url, allowed_hosts):
             yield {"title": label or parts.path.rsplit("/", 1)[-1] or "Official document", "url": url}
 
 
+def _is_pdf_link(url):
+    parts = urlsplit(url)
+    if parts.path.lower().endswith(".pdf"):
+        return True
+    # Some administrators serve PDFs through a document handler.
+    if parts.path.rstrip("/").rsplit("/", 1)[-1].lower() == "documenthandler":
+        document = parse_qs(parts.query).get("docPath", [])
+        return len(document) == 1 and document[0].lower().endswith(".pdf")
+    return False
+
+
 def find_form_candidates(notice_url):
     """Find potential forms on the notice and at most two Documents links."""
     configured_hosts = settings.source_allowed_hosts
@@ -87,7 +98,7 @@ def find_form_candidates(notice_url):
         item["url"]
         for item in links
         if item["url"] != notice_url
-        and not urlsplit(item["url"]).path.lower().endswith(".pdf")
+        and not _is_pdf_link(item["url"])
         and DOCUMENT_TERMS.search(item["title"] + " " + item["url"])
     )
     for url in list(document_urls)[: MAX_DOCUMENT_PAGES - 1]:
@@ -102,7 +113,7 @@ def find_form_candidates(notice_url):
     for item in links:
         url = item["url"]
         if FORM_TERMS.search(item["title"] + " " + url):
-            kind = "pdf" if urlsplit(url).path.lower().endswith(".pdf") else "website"
+            kind = "pdf" if _is_pdf_link(url) else "website"
             candidates.setdefault(url, {**item, "kind": kind})
         if len(candidates) == 50:
             break
