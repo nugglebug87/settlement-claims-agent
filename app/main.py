@@ -5,14 +5,16 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app import services
-from app.pdf_forms import fill_pdf, inspect_pdf
+from app.pdf_forms import fill_pdf, inspect_pdf, render_pdf_pages
 from app.pdf_downloads import remember_pdf, retrieve_pdf
+from app.official_forms import find_form_candidates, retrieve_form_pdf
 from app.source_catalog import CATALOG
 from app.engine import record_classification
 from app.models import DiscoveryObservation
@@ -36,6 +38,7 @@ from app.schemas import (
     VerifyInput,
     FormFieldsInput,
     PdfUpload,
+    OfficialFormSelection,
 )
 
 STATIC = Path(__file__).parent / "static"
@@ -58,6 +61,12 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, exc: RequestValidationError):
+    details = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": details}, status_code=422)
 
 
 @app.middleware("http")
@@ -320,6 +329,28 @@ def save_form_fields(id: str, data: FormFieldsInput, db=Depends(get_db)):
     return record(row)
 
 
+@app.get("/api/opportunities/{id}/form-candidates", dependencies=[Depends(authenticate)])
+def official_form_candidates(id: str, db=Depends(get_db)):
+    opportunity = get_record(db, Opportunity, id)
+    if not opportunity.official_notice_url:
+        raise HTTPException(409, "Add the official settlement notice URL before looking for its claim form.")
+    try:
+        return {"candidates": find_form_candidates(opportunity.official_notice_url)}
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, f"Could not search the official notice: {exc}") from exc
+
+
+@app.post("/api/opportunities/{id}/official-form", dependencies=[Depends(authenticate)])
+def official_form_pdf(id: str, data: OfficialFormSelection, db=Depends(get_db)):
+    opportunity = get_record(db, Opportunity, id)
+    if not opportunity.official_notice_url:
+        raise HTTPException(409, "Add the official settlement notice URL before retrieving its claim form.")
+    try:
+        return retrieve_form_pdf(opportunity.official_notice_url, data.url)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, f"Could not retrieve that official form: {exc}") from exc
+
+
 @app.post("/api/opportunities/{id}/evidence", dependencies=[Depends(authenticate)])
 def record_evidence(id: str, data: EvidenceInput, db=Depends(get_db)):
     person = profile(db, True)
@@ -423,19 +454,24 @@ def download_browser_extension():
 
 
 @app.post("/api/claims/{id}/pdf", dependencies=[Depends(authenticate)])
-def export_pdf(id: str, data: PdfUpload, request: Request, db=Depends(get_db)):
+def export_pdf(id: str, data: PdfUpload, request: Request, db=Depends(get_db), preview: bool = False):
     claim = get_record(db, Claim, id)
     person = profile(db)
     opportunity = get_record(db, Opportunity, claim.opportunity_id)
     services.current_packet(claim, person, opportunity)
     if claim.status not in {"prepared", "approved_for_handoff"}:
         raise HTTPException(409, "PDF drafts are available before submission handoff only.")
+    draft = fill_pdf(data.pdf_base64, claim.packet)
+    pages = render_pdf_pages(draft) if preview else None
     url = remember_pdf(
-        fill_pdf(data.pdf_base64, claim.packet),
+        draft,
         request.cookies["claims_session"],
         f"claim-{claim.id}-unsigned-draft.pdf",
     )
-    return {"download_url": url, "expires_in_seconds": 120}
+    result = {"download_url": url, "expires_in_seconds": 120}
+    if pages is not None:
+        result["pages"] = pages
+    return result
 
 
 @app.get("/api/pdf/drafts/{token}", dependencies=[Depends(authenticate)])

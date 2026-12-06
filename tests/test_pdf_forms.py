@@ -8,7 +8,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import NameObject, TextStringObject
 from reportlab.pdfgen import canvas
 
-from app.pdf_forms import fill_pdf, inspect_pdf
+from app.pdf_forms import fill_pdf, inspect_pdf, render_pdf_pages
 from app.schemas import FormFieldsInput
 from tests.test_api import login
 
@@ -98,6 +98,16 @@ def test_interactive_values_and_widget_appearances_survive_reopening():
     widgets = [a.get_object() for a in reader.pages[0]["/Annots"]]
     assert all(w["/AP"]["/N"] for w in widgets)
     assert next(w for w in widgets if w["/T"] == "Cash")["/AS"] == "/Yes"
+
+
+def test_preview_reflects_filled_interactive_values():
+    encoded, digest = source_pdf(True)
+    answers = packet(digest, True)
+    first = render_pdf_pages(fill_pdf(encoded, answers))
+    answers["form_fields"][0]["value"] = "DIFFERENT PERSON"
+    second = render_pdf_pages(fill_pdf(encoded, answers))
+    assert first[0]["image"] != second[0]["image"]
+    assert first[1]["image"] == second[1]["image"]
 
 
 def test_extraction_returns_source_text_and_top_left_field_positions(client):
@@ -206,9 +216,10 @@ def test_pdf_routes_require_login_and_csrf(client):
     assert len(response.json()["pages"]) == 2
 
 
-def test_pdf_export_uses_current_packet_and_original_source(client):
+def test_pdf_export_uses_current_packet_and_original_source(client, monkeypatch):
     from datetime import timedelta
     from app.engine import utcnow
+    from app import official_forms
 
     headers = login(client)
     client.put(
@@ -248,6 +259,20 @@ def test_pdf_export_uses_current_packet_and_original_source(client):
         == 200
     )
     encoded, digest = source_pdf(True)
+    form_url = "https://example.com/claim-form.pdf"
+    sources = {
+        item["official_notice_url"]: (b'<a href="/claim-form.pdf">Claim Form</a>', "text/html"),
+        form_url: (base64.b64decode(encoded), "application/pdf"),
+    }
+    monkeypatch.setattr(official_forms.settings, "source_allowed_hosts", "example.com")
+    monkeypatch.setattr(official_forms, "fetch_document", lambda url, *_: sources[url])
+    candidates = client.get(path + "/form-candidates").json()["candidates"]
+    retrieved = client.post(path + "/official-form", headers=headers, json={"url": candidates[0]["url"]})
+    assert retrieved.status_code == 200, retrieved.text
+    encoded = retrieved.json()["pdf_base64"]
+    inspected = client.post("/api/pdf/inspect", headers=headers, json={"pdf_base64": encoded})
+    assert inspected.status_code == 200, inspected.text
+    assert inspected.json()["sha256"] == digest
     fields = [{"label": "First name", "profile_key": "first", "pdf_target": {"field_name": "FirstName"}}]
     assert (
         client.put(
@@ -261,6 +286,12 @@ def test_pdf_export_uses_current_packet_and_original_source(client):
     url = "/api/claims/" + claim["id"] + "/pdf"
     response = client.post(url, headers=headers, json={"pdf_base64": encoded})
     assert response.status_code == 200, response.text
+    assert "pages" not in response.json()
+    response = client.post(url + "?preview=true", headers=headers, json={"pdf_base64": encoded})
+    assert response.status_code == 200, response.text
+    pages = response.json()["pages"]
+    assert [page["page"] for page in pages] == [1, 2]
+    assert all(page["image"].startswith("data:image/png;base64,") for page in pages)
     response = client.get(response.json()["download_url"])
     assert response.headers["content-type"] == "application/pdf"
     assert PdfReader(io.BytesIO(response.content)).get_fields()["FirstName"]["/V"] == "TEST PERSON"
