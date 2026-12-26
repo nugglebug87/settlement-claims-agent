@@ -4,6 +4,12 @@ A deployable single-owner settlement workspace with a rose-led gothic editorial 
 
 **The MVP prepares claims and supports human submission. It does not automatically file claims.** It never invents purchases, losses, dates, eligibility answers, payout records, or legal declarations. The database starts empty; synthetic fixtures are confined to tests.
 
+## Meta Muse API integration
+
+HTML-based AI discovery can use Meta Model API or the existing OpenAI provider. Set `AI_PROVIDER=auto` to prefer Meta when `MUSE_API_KEY` is present and otherwise use the configured OpenAI key. Set `AI_PROVIDER=meta` or `AI_PROVIDER=openai` to require one provider explicitly. The default Meta model is `muse-spark-1.3`; override it with `MUSE_MODEL`. The integration calls the OpenAI-compatible Responses endpoint at `https://api.meta.ai/v1/responses`. JSON-feed discovery does not require an AI key. No user profile facts are sent to the model during source extraction; only source page text, source URL, link metadata and the extraction schema are sent. AI results remain unverified candidates and cannot verify claims, determine legal eligibility, or submit forms.
+
+Create a Meta Model API key in the [official Meta developer console](https://dev.meta.ai/), then add it as the Railway variable `MUSE_API_KEY`. Do not put API keys in source files, commits, browser code, or this example file. Meta Model API is pay-as-you-go; review current pricing and usage limits before enabling it.
+
 ## Agents in the app
 
 Open **Agents** in the sidebar. The Claims Search Agent runs a selected configured discovery source immediately and shows profile-based matches. Sources can be paused for daily monitoring and still run manually; source configuration and official review remain required.
