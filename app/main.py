@@ -223,7 +223,7 @@ def dashboard(db=Depends(get_db)):
         "configuration": {
             "database": "postgresql" if "postgres" in settings.database_url else "sqlite (development)",
             "redis": bool(settings.redis_url),
-            "ai_discovery": bool(settings.openai_api_key),
+            "ai_discovery": bool(settings.muse_api_key or settings.openai_api_key),
             "worker_enabled": settings.worker_enabled,
         },
     }
