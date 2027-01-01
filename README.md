@@ -126,13 +126,18 @@ References: [Railway config as code](https://docs.railway.com/config-as-code/ref
 
 ```dotenv
 SOURCE_ALLOWED_HOSTS=official-administrator.example,feed-you-control.example
+MUSE_API_KEY=<Meta Model API key>
+MUSE_MODEL=muse-spark-1.3
+MUSE_API_BASE_URL=https://api.meta.ai/v1
+
+# Optional backwards-compatible fallback when MUSE_API_KEY is not set:
 OPENAI_API_KEY=<optional server-only key>
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
 Replace example hostnames with independently reviewed sources. Blank host configuration blocks remote discovery. Fetches require exact allowlisted hostnames, HTTPS/443, public DNS addresses, a pinned validated destination IP and certificate validation. Redirects are not followed. Requests have a 20-second timeout and 1 MB response limit.
 
-JSON sources need no AI key. HTML sources use the OpenAI Responses API with `store: false`, passing stripped source text (up to 30,000 characters) and an extraction schema. No personal profile or claim packet is sent. Excerpts must appear verbatim in source text. Enabling HTML discovery can incur provider charges.
+JSON and HTML-link sources need no AI key. HTML AI sources use the Meta Model API Responses endpoint with `store: false` and Muse Spark by default, passing stripped source text (up to 30,000 characters) and an extraction schema. If `MUSE_API_KEY` is absent, the legacy OpenAI key/model settings remain available as a fallback. No personal profile or claim packet is sent. Excerpts must appear verbatim in source text. Enabling HTML AI discovery can incur provider charges. Create a key in the official [Meta Model API dashboard](https://dev.meta.ai/products/meta-model-api) and keep it in Railway environment variables; never commit it to Git.
 
 JSON feeds use an `opportunities` array, with at most 30 records per run:
 
