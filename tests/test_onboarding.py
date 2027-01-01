@@ -21,7 +21,7 @@ def test_onboarding_explains_the_real_claim_workflow():
         "Choose discovery sources",
         "Find and review claims",
         "Prepare and review a claim",
-        "human submission",
+        "complete final submission yourself",
         "No claim is submitted automatically",
     ):
         assert phrase in script
