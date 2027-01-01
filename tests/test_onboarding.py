@@ -7,8 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_onboarding_is_loaded_and_can_be_reopened():
     page = (ROOT / "app" / "static" / "index.html").read_text()
     script = (ROOT / "app" / "static" / "onboarding.js").read_text()
+    app = (ROOT / "app" / "static" / "app.js").read_text()
 
     assert "/static/onboarding.js" in page
+    assert "window.startSettlementOnboarding?.();" in app
     assert 'data-onboarding-open' in page
     assert "openSettlementOnboarding" in script
 
