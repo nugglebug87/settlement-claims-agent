@@ -165,8 +165,8 @@ document.addEventListener('click',async e=>{
     else if(action==='audit-prev'){auditOffset=Math.max(0,auditOffset-100);await renderAudit();}
   }catch(error){toast(error.message);}finally{b.disabled=false;}
 });
-$('#login-form').onsubmit=e=>{e.preventDefault();submit(e.target,async()=>{const data=await api('/login','POST',{password:new FormData(e.target).get('password')});state.csrf=data.csrf_token;$('#login-screen').hidden=true;$('#workspace').hidden=false;e.target.reset();await reload();});};
+$('#login-form').onsubmit=e=>{e.preventDefault();submit(e.target,async()=>{const data=await api('/login','POST',{password:new FormData(e.target).get('password')});state.csrf=data.csrf_token;$('#login-screen').hidden=true;$('#workspace').hidden=false;e.target.reset();await reload();window.startSettlementOnboarding?.();});};
 $('#close-dialog').onclick=closeModal;
 $('#refresh').onclick=()=>reload().catch(e=>toast(e.message));
 $('#logout').onclick=async()=>{try{await api('/logout','POST');showLogin();}catch(e){toast(e.message);}};
-api('/session').then(async data=>{state.csrf=data.csrf_token;$('#login-screen').hidden=true;$('#workspace').hidden=false;await reload();}).catch(()=>showLogin());
+api('/session').then(async data=>{state.csrf=data.csrf_token;$('#login-screen').hidden=true;$('#workspace').hidden=false;await reload();window.startSettlementOnboarding?.();}).catch(()=>showLogin());
